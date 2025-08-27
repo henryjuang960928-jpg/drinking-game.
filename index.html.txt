@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>杯牌大作戰｜Shot & Shuffle</title>
+<style>
+  :root{
+    --bg:#0f1116;
+    --panel:#171a21;
+    --panel-2:#1d2230;
+    --text:#e8edf3;
+    --muted:#a9b4c0;
+    --accent:#5ec0ff;
+    --accent-2:#8af7b5;
+    --danger:#ff6b6b;
+    --gold:#ffd166;
+    --card:#0c0f14;
+    --card-face:#f8fafc;
+    --card-text:#0b1220;
+    --shadow: 0 8px 24px rgba(0,0,0,.35);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, "PingFang TC", "Noto Sans CJK TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: radial-gradient(1200px 600px at 50% -100px, #1b2333 0%, #0f1116 55%, #0a0b0f 100%);
+    color:var(--text);
+  }
+  header{
+    padding:12px 14px 8px;
+    display:flex; align-items:center; gap:10px; justify-content:space-between;
+  }
+  .title{
+    display:flex; align-items:center; gap:10px;
+    font-weight:700; letter-spacing:.2px;
+  }
+  .title .cup{
+    width:28px; height:28px; border-radius:8px;
+    background:linear-gradient(180deg, #a0d7ff, #5ec0ff);
+    box-shadow: inset 0 -4px 8px rgba(0,0,0,.25), 0 4px 12px rgba(94,192,255,.25);
+  }
+  .actions{display:flex; gap:8px; flex-wrap:wrap}
+  button{
+    background:var(--panel-2);
+    border:1px solid #2a3246;
+    color:var(--text);
+    padding:10px 12px;
+    border-radius:10px;
+    font-size:14px;
+    font-weight:600;
+    letter-spacing:.2px;
+    box-shadow:var(--shadow);
+    cursor:pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button.primary{ background: linear-gradient(180deg, #45b3ff, #2e96ef); border-color:#2e96ef; }
+  button.ghost{ background:transparent; border-color:#2a3246; }
+  button.warn{ background: linear-gradient(180deg, #ff8f8f, #ff6b6b); border-color:#ff6b6b;}
+  button:disabled{opacity:.6; cursor:not-allowed}
+
+  .topbar{
+    display:flex; gap:10px; align-items:center; padding:0 14px 8px;
+  }
+  .cupPanel{
+    display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:12px;
+    background:var(--panel); border:1px solid #222838; box-shadow:var(--shadow);
+  }
+  .cupVisual{
+    width:52px; height:52px; border-radius:12px; background:linear-gradient(180deg, #20273a, #10131a);
+    border:1px solid #2a3246; position:relative; overflow:hidden;
+  }
+  .liquid{
+    position:absolute; left:0; bottom:0; width:100%; height:0%;
+    background:linear-gradient(180deg, #8af7b5, #28d491);
+    transition:height .35s ease;
+    box-shadow: inset 0 6px 12px rgba(0,0,0,.25);
+  }
+  .cupInfo{display:flex; flex-direction:column; gap:2px}
+  .cupInfo .label{font-size:12px; color:var(--muted)}
+  .cupInfo .value{font-size:16px; font-weight:700}
+
+  .players{
+    display:flex; gap:8px; overflow:auto; padding:6px 14px 10px;
+  }
+  .player{
+    min-width:150px; flex:0 0 auto;
+    background:var(--panel); border:1px solid #222838; border-radius:12px; padding:10px;
+    display:grid; grid-template-columns:1fr auto; grid-template-rows:auto auto; gap:6px 8px;
+    position:relative;
+  }
+  .player.active{ outline:2px solid var(--accent); box-shadow:0 0 0 4px rgba(94,192,255,.15) }
+  .pName{font-weight:700}
+  .pMeta{font-size:12px; color:var(--muted)}
+  .badge{
+    grid-column: 1 / -1; display:flex; gap:6px; align-items:center; font-size:12px;
+  }
+  .shield{ width:16px; height:16px; border-radius:50%;
+    background: radial-gradient(circle at 30% 30%, #eaffff, #7de3ff);
+    box-shadow:0 0 0 2px #2e96ef inset, 0 0 18px rgba(46,150,239,.5);
+    display:none;
+  }
+  .shield.on{ display:inline-block; animation:glow 1.2s ease-in-out infinite alternate}
+  @keyframes glow{ from { filter:drop-shadow(0 0 0 rgba(46,150,239,0.0)) } to { filter:drop-shadow(0 0 8px rgba(46,150,239,0.8)) } }
+
+  .boardWrap{ padding:10px 14px 18px; }
+  .board{
+    margin:0 auto;
+    width:min(92vw, 680px);
+    aspect-ratio: 1 / 1;
+    display:grid; grid-template-columns: repeat(4, 1fr); gap:10px;
+    perspective: 1200px;
+  }
+
+  .card{
+    position:relative;
+    transform-style: preserve-3d;
+    transition: transform .6s cubic-bezier(.2,.8,.2,1);
+    cursor:pointer;
+    border-radius:14px;
+    box-shadow:var(--shadow);
+  }
+  .card.disabled{ pointer-events:none; }
+  .cardInner{
+    position:absolute; inset:0; transform-style:preserve-3d; border-radius:14px; 
+  }
+  .face, .back{
+    position:absolute; inset:0; backface-visibility:hidden;
+    border-radius:14px; border:1px solid #212735;
+  }
+  .back{
+    background: radial-gradient(800px 300px at 50% -100px, #28324a, #0c1220);
+    display:flex; align-items:center; justify-content:center; font-size:20px; letter-spacing:2px;
+  }
+  .back:before{
+    content:"S&S";
+    padding:10px 16px; border-radius:10px;
+    border:1px dashed #4b5a7a; color:#a9c3ff;
+  }
+  .face{
+    background: var(--card-face); color:var(--card-text);
+    transform: rotateY(180deg);
+    display:flex; align-items:center; justify-content:center;
+    font-weight:800; font-size:54px;
+  }
+  .face .rank{ position:relative; }
+  .face .mark{
+    position:absolute; left:-6px; top:-26px; font-size:18px; font-weight:700;
+  }
+  .card.flipped{ transform: rotateY(180deg); }
+
+  .toast{
+    position:fixed; left:50%; top:12px; transform:translateX(-50%);
+    background:rgba(20,24,34,.95); border:1px solid #2a3246; color:var(--text);
+    padding:10px 14px; border-radius:10px; z-index:99; box-shadow:var(--shadow);
+    font-size:14px; display:none;
+  }
+  .toast.show{ display:block; animation:fade .2s ease, slide .25s ease}
+  @keyframes fade{ from{opacity:0} to{opacity:1} }
+  @keyframes slide{ from{ transform:translate(-50%, -6px)} to{ transform:translate(-50%, 0)} }
+
+  .footerBar{
+    position:sticky; bottom:0; background:linear-gradient(180deg, rgba(10,11,15,.0), rgba(10,11,15,.85) 40%, rgba(10,11,15,.95) 100%);
+    padding:10px 14px 14px; display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+  }
+
+  .hint{ text-align:center; color:var(--muted); font-size:12px; padding:0 14px 10px }
+
+  .modalMask{
+    position:fixed; inset:0; background:rgba(2,4,8,.6); backdrop-filter: blur(6px);
+    display:none; align-items:center; justify-content:center; z-index:100;
+  }
+  .modal{ background:var(--panel); border:1px solid #222838; border-radius:16px; padding:16px; width:min(92vw, 560px); box-shadow:var(--shadow) }
+  .modal h3{ margin:0 0 8px }
+  .row{ display:flex; gap:10px; align-items:center; margin:10px 0 }
+  .row label{ flex: 0 0 110px; color:var(--muted); font-size:14px }
+  .row input, .row select{
+    flex:1; padding:10px 12px; border-radius:10px; border:1px solid #2a3246; background:#0f141f; color:var(--text);
+  }
+  .gridNames{ display:grid; grid-template-columns: 1fr 1fr; gap:8px }
+  .note{ color:var(--muted); font-size:12px }
+
+  /* animations */
+  .pour{ animation: pour .5s ease; }
+  @keyframes pour{ from { transform: translateY(0)} 50%{ transform: translateY(-4px)} to{ transform: translateY(0)} }
+  .pulse{ animation: pulse 1s ease-in-out 2; }
+  @keyframes pulse{ 0%{ transform:scale(1) } 50%{ transform:scale(1.06)} 100%{ transform:scale(1)} }
+  .shake{ animation: shake .5s ease }
+  @keyframes shake{
+    0%{ transform: translateX(0)}
+    25%{ transform: translateX(-6px)}
+    50%{ transform: translateX(6px)}
+    75%{ transform: translateX(-3px)}
+    100%{ transform: translateX(0)}
+  }
+
+  .stat{
+    display:grid; grid-template-columns: 1fr auto; gap:8px; padding:8px 10px; background:#121724; border:1px solid #222838; border-radius:10px;
+  }
+
+  /* Smaller phones */
+  @media (max-width:380px){
+    .player{ min-width:138px }
+    .face{ font-size:48px }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="title">
+      <div class="cup"></div>
+      <div>杯牌大作戰｜Shot & Shuffle</div>
+    </div>
+    <div class="actions">
+      <button id="btnSettings" class="ghost">設定</button>
+      <button id="btnNew" class="primary">新局</button>
+    </div>
+  </header>
+
+  <div class="topbar">
+    <div class="cupPanel">
+      <div class="cupVisual" id="cup">
+        <div class="liquid" id="liquid"></div>
+      </div>
+      <div class="cupInfo">
+        <div class="label">共杯單位</div>
+        <div class="value"><span id="cupUnits">0</span> 單位</div>
+        <div class="label">A 已出：<span id="aCount">0</span> / 4</div>
+      </div>
+    </div>
+    <div style="flex:1"></div>
+    <div class="cupPanel">
+      <div class="cupInfo">
+        <div class="label">目前玩家</div>
+        <div class="value" id="turnName">—</div>
+        <div class="label">請點牌翻面；或使用 Q 跳過</div>
+      </div>
+      <div><button id="btnSkip" class="ghost" disabled>使用保護(Q) 跳過</button></div>
+    </div>
+  </div>
+
+  <div class="players" id="players"></div>
+
+  <div class="boardWrap">
+    <div class="board" id="board"></div>
+    <div class="hint">規則：J 共杯+1、Q 得到保護（下回合可跳過一次）、K 自喝一杯、A 的第 4 張喝光共杯並結束。</div>
+  </div>
+
+  <div class="footerBar">
+    <button id="btnUndo" class="ghost" disabled>復原上一步</button>
+    <button id="btnEnd" class="warn">結束本局</button>
+  </div>
+
+  <div class="toast" id="toast">提示</div>
+
+  <!-- 設定 Modal -->
+  <div class="modalMask" id="mask">
+    <div class="modal">
+      <h3>遊戲設定</h3>
+      <div class="row">
+        <label>玩家人數</label>
+        <select id="playerCount">
+          <option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>每位玩家名字</label>
+        <div class="gridNames" id="nameGrid"></div>
+      </div>
+      <div class="row">
+        <label>J 加酒單位</label>
+        <input type="number" id="jUnits" value="1" min="1" max="5" inputmode="numeric">
+      </div>
+      <div class="row">
+        <label>K 喝 shot</label>
+        <input type="number" id="kShots" value="1" min="1" max="3" inputmode="numeric">
+      </div>
+      <div class="row">
+        <label>保護(Q) 期限</label>
+        <select id="qScope">
+          <option value="next" selected>僅下回合有效</option>
+          <option value="persist">用掉前一直有效</option>
+        </select>
+      </div>
+      <div class="note">* 安全飲酒：請量力而為，可切換為“只記分不真喝”。</div>
+      <div class="row" style="justify-content:flex-end">
+        <button id="btnClose" class="ghost">取消</button>
+        <button id="btnApply" class="primary">套用設定並新局</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  /*** State ***/
+  const boardEl = document.getElementById('board');
+  const playersEl = document.getElementById('players');
+  const cupUnitsEl = document.getElementById('cupUnits');
+  const liquidEl = document.getElementById('liquid');
+  const aCountEl = document.getElementById('aCount');
+  const toastEl = document.getElementById('toast');
+  const btnSkip = document.getElementById('btnSkip');
+  const btnUndo = document.getElementById('btnUndo');
+  const btnEnd = document.getElementById('btnEnd');
+  const turnNameEl = document.getElementById('turnName');
+
+  const mask = document.getElementById('mask');
+  const btnSettings = document.getElementById('btnSettings');
+  const btnNew = document.getElementById('btnNew');
+  const btnClose = document.getElementById('btnClose');
+  const btnApply = document.getElementById('btnApply');
+  const playerCountSel = document.getElementById('playerCount');
+  const nameGrid = document.getElementById('nameGrid');
+  const jUnitsInp = document.getElementById('jUnits');
+  const kShotsInp = document.getElementById('kShots');
+  const qScopeSel = document.getElementById('qScope');
+
+  const defaultNames = ['玩家A','玩家B','玩家C','玩家D','玩家E','玩家F'];
+
+  let game = null;
+  const history = []; // for simple undo
+
+  /*** Helpers ***/
+  const shuffle = (arr) => {
+    for(let i=arr.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]]=[arr[j],arr[i]];
+    }
+    return arr;
+  };
+
+  const showToast = (msg, ms=1200) => {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    setTimeout(()=>toastEl.classList.remove('show'), ms);
+  };
+
+  const updateCupUI = () => {
+    cupUnitsEl.textContent = game.communal;
+    const maxVisual = Math.max(4, game.communal + 1);
+    const pct = Math.min(100, (game.communal / maxVisual) * 100);
+    liquidEl.style.height = pct + '%';
+    if (game._pourPulse){ document.getElementById('cup').classList.remove('pour'); void document.getElementById('cup').offsetWidth; }
+    document.getElementById('cup').classList.add('pour');
+    game._pourPulse = true;
+    setTimeout(()=>{ document.getElementById('cup').classList.remove('pour'); }, 450);
+  };
+
+  const updateTurnUI = () => {
+    turnNameEl.textContent = game.players[game.turn].name;
+    document.querySelectorAll('.player').forEach((el,i)=>{
+      el.classList.toggle('active', i===game.turn);
+      el.querySelector('.shield').classList.toggle('on', !!game.players[i].shield);
+      el.querySelector('.shots').textContent = game.players[i].shots;
+      el.querySelector('.drank').textContent = game.players[i].drank;
+    });
+    btnSkip.disabled = !game.players[game.turn].shield;
+  };
+
+  const renderPlayers = () => {
+    playersEl.innerHTML = '';
+    game.players.forEach((p, idx)=>{
+      const el = document.createElement('div');
+      el.className = 'player' + (idx===game.turn?' active':'');
+      el.innerHTML = `
+        <div class="pName">${p.name}</div>
+        <div class="pMeta">順序 #${idx+1}</div>
+        <div class="badge"><div class="shield ${p.shield?'on':''}"></div><div>保護</div></div>
+        <div class="stat"><div>Shot 累計</div><div class="shots">${p.shots}</div></div>
+        <div class="stat"><div>實際喝次</div><div class="drank">${p.drank}</div></div>
+      `;
+      playersEl.appendChild(el);
+    });
+  };
+
+  const renderBoard = () => {
+    boardEl.innerHTML = '';
+    game.board.forEach((card, idx)=>{
+      const c = document.createElement('div');
+      c.className = 'card';
+      c.dataset.index = idx;
+      c.innerHTML = `
+        <div class="cardInner">
+          <div class="back"></div>
+          <div class="face">
+            <div class="rank">
+              <span class="mark">${card.rank}</span>${card.rank}
+            </div>
+          </div>
+        </div>
+      `;
+      if(card.revealed){ c.classList.add('flipped'); c.classList.add('disabled'); }
+      boardEl.appendChild(c);
+    });
+  };
+
+  const nextTurn = () => {
+    // consume shield if only valid for next turn and wasn't used to skip? No—shield remains until next turn ends.
+    const scope = game.qScope;
+    const p = game.players[game.turn];
+    if (p._shieldJustGranted){ // ensure "next turn" scope: shield becomes active for decision now; after turn ends, if not used, it expires
+      p._shieldJustGranted = false;
+      // do nothing here
+    } else if (p._shieldActiveThisTurnEnded && scope==='next'){
+      // If player had shield available this turn but didn't use it, expire it now.
+      p.shield = false;
+    }
+    // mark next player's shield window
+    const next = (game.turn + 1) % game.players.length;
+    const np = game.players[next];
+    // When player gets a Q during their turn, we set np flags later when applied. Here set flags to track expiration:
+    game.players.forEach(pl => pl._shieldActiveThisTurnEnded = false);
+    game.turn = next;
+    updateTurnUI();
+  };
+
+  const endGame = (reason='第 4 張 A 被抽到，喝光共杯！') => {
+    // Disable board
+    boardEl.querySelectorAll('.card').forEach(el => el.classList.add('disabled'));
+    btnSkip.disabled = true;
+    btnUndo.disabled = true;
+
+    // Stats
+    const rankByShots = [...game.players].map((p,i)=>({i, name:p.name, shots:p.shots, drank:p.drank}))
+                          .sort((a,b)=> b.shots - a.shots);
+    const mostShots = rankByShots[0];
+    const unlucky = game.lastFourthAPlayer != null ? game.players[game.lastFourthAPlayer].name : '—';
+
+    const modal = document.createElement('div');
+    modal.className = 'modalMask';
+    modal.style.display = 'flex';
+    modal.innerHTML = `
+      <div class="modal">
+        <h3>遊戲結束</h3>
+        <div class="row">${reason}</div>
+        <div class="row">
+          <div class="stat"><div>共杯最終</div><div>${game.communal} 單位</div></div>
+        </div>
+        <div class="row" style="display:block">
+          <div style="margin-bottom:6px;color:var(--muted)">統計</div>
+          ${game.players.map(p=>`
+            <div class="stat"><div>${p.name}</div><div>Shot: ${p.shots}｜實際喝次: ${p.drank}</div></div>
+          `).join('')}
+        </div>
+        <div class="row"><div class="stat"><div>喝最多 Shot</div><div>${mostShots.name}（${mostShots.shots}）</div></div></div>
+        <div class="row"><div class="stat"><div>最衰（第 4 張 A）</div><div>${unlucky}</div></div></div>
+        <div class="row" style="justify-content:flex-end">
+          <button class="ghost" id="dlgClose">關閉</button>
+          <button class="primary" id="dlgNew">再來一局</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    modal.querySelector('#dlgClose').onclick = ()=> modal.remove();
+    modal.querySelector('#dlgNew').onclick = ()=> { modal.remove(); newGame(); };
+  };
+
+  /*** Game Logic ***/
+  const NewState = (opts) => {
+    const pc = opts.playerCount ?? 3;
+    const names = opts.names ?? defaultNames.slice(0, pc);
+    const deck = shuffle([
+      ...Array(4).fill('J'),
+      ...Array(4).fill('Q'),
+      ...Array(4).fill('K'),
+      ...Array(4).fill('A')
+    ].map((r,i)=>({ id:i, rank:r })));
+
+    return {
+      communal: 0,
+      aCount: 0,
+      lastFourthAPlayer: null,
+      jUnits: opts.jUnits ?? 1,
+      kShots: opts.kShots ?? 1,
+      qScope: opts.qScope ?? 'next', // 'next' or 'persist'
+      players: names.map(n=>({ name:n, shots:0, drank:0, shield:false, _shieldJustGranted:false, _shieldActiveThisTurnEnded:false })),
+      turn: 0,
+      deck,
+      board: deck.map(c=>({ ...c, revealed:false })),
+      done:false,
+      _pourPulse:false,
+    };
+  };
+
+  const applyCard = (cardIdx, playerIdx) => {
+    const card = game.board[cardIdx];
+    if(!card || card.revealed) return;
+
+    // record for undo
+    const snapshot = JSON.stringify(game);
+    history.push(snapshot);
+    btnUndo.disabled = false;
+
+    // reveal
+    card.revealed = true;
+    const el = boardEl.querySelector(`.card[data-index="${cardIdx}"]`);
+    el.classList.add('flipped','disabled');
+
+    const me = game.players[playerIdx];
+    let postAction = () => {};
+
+    switch(card.rank){
+      case 'J':
+        game.communal += game.jUnits;
+        updateCupUI();
+        showToast(`${me.name} 抽到 J：共杯 +${game.jUnits}`);
+        break;
+
+      case 'Q':
+        // grant shield to current player, usable next own turn
+        if (game.qScope==='persist'){
+          me.shield = true;
+          me._shieldJustGranted = false; // active immediately for "skip"? Rules說下回合才可用，仍遵守：下回合可用
+          me._shieldActiveThisTurnEnded = true; // mark so we don't expire now
+        } else {
+          me.shield = true;
+          me._shieldJustGranted = true;  // will be "available" starting next turn
+          me._shieldActiveThisTurnEnded = true;
+        }
+        showToast(`${me.name} 抽到 Q：獲得保護（下回合可跳過）`);
+        break;
+
+      case 'K':
+        me.shots += game.kShots;
+        me.drank += game.kShots; // 計次
+        // pulse player tile
+        const pTile = playersEl.children[playerIdx];
+        if (pTile){ pTile.classList.add('pulse'); setTimeout(()=>pTile.classList.remove('pulse'), 950); }
+        showToast(`${me.name} 抽到 K：自己喝 ${game.kShots} 杯`);
+        break;
+
+      case 'A':
+        game.aCount += 1;
+        aCountEl.textContent = game.aCount;
+        boardEl.classList.add('shake'); setTimeout(()=>boardEl.classList.remove('shake'), 520);
+        showToast(`${me.name} 抽到 A（第 ${game.aCount} 張）`);
+        if (game.aCount === 4){
+          // drink communal and end
+          const units = game.communal;
+          game.lastFourthAPlayer = playerIdx;
+          if (units>0){
+            me.drank += 1; // 記一次“共杯喝光”事件（不以單位換算，僅記次）
+          }
+          game.communal = 0;
+          updateCupUI();
+          setTimeout(()=> endGame(`${me.name} 抽到第 4 張 A，喝光共杯（${units} 單位）！`), 450);
+          game.done = true;
+        }
+        break;
+    }
+
+    // finish turn bookkeeping for Q expiration
+    me._shieldActiveThisTurnEnded = true;
+    if (card.rank!=='A' || game.aCount<4){
+      // advance to next player after a small delay to let animation/Toast show
+      setTimeout(()=>{ nextTurn(); }, 380);
+    }
+  };
+
+  /*** Events ***/
+  boardEl.addEventListener('click', (e)=>{
+    if (!e.target) return;
+    const cardEl = e.target.closest('.card');
+    if(!cardEl) return;
+    if (game.done) return;
+
+    const idx = parseInt(cardEl.dataset.index,10);
+    const card = game.board[idx];
+    if (!card || card.revealed) return;
+
+    // Can current player draw? If they have shield but it's "next-turn valid only" and this *is* the turn after gaining Q, we still allow drawing; shield only affects Skip.
+    applyCard(idx, game.turn);
+  });
+
+  btnSkip.addEventListener('click', ()=>{
+    const p = game.players[game.turn];
+    if (!p.shield) return;
+    // Consume shield to skip
+    p.shield = (game.qScope==='persist') ? true : false; // if persist, using skip should still consume it. Persist = until用掉為止 => 用掉
+    if (game.qScope==='persist') p.shield = false;
+    showToast(`${p.name} 使用保護跳過此回合`);
+    // expire "just granted" flag
+    p._shieldJustGranted = false;
+    p._shieldActiveThisTurnEnded = false;
+    nextTurn();
+    updateTurnUI();
+  });
+
+  btnUndo.addEventListener('click', ()=>{
+    if (!history.length) return;
+    const snap = history.pop();
+    const restored = JSON.parse(snap);
+    game = restored;
+    // Re-render UI from restored state
+    aCountEl.textContent = game.aCount;
+    updateCupUI();
+    renderPlayers();
+    renderBoard();
+    updateTurnUI();
+    btnUndo.disabled = history.length===0;
+    showToast('已復原上一步');
+  });
+
+  btnEnd.addEventListener('click', ()=>{
+    endGame('手動結束本局。');
+  });
+
+  /*** Settings Modal ***/
+  const openSettings = () => {
+    // build name inputs
+    nameGrid.innerHTML = '';
+    const pc = parseInt(playerCountSel.value,10);
+    for(let i=0;i<pc;i++){
+      const inp = document.createElement('input');
+      inp.type='text';
+      inp.placeholder = `玩家${i+1} 名稱`;
+      inp.value = game?.players?.[i]?.name ?? defaultNames[i];
+      nameGrid.appendChild(inp);
+    }
+    mask.style.display='flex';
+  };
+
+  btnSettings.onclick = openSettings;
+  btnClose.onclick = ()=> mask.style.display='none';
+  btnApply.onclick = ()=>{
+    const pc = parseInt(playerCountSel.value,10);
+    const names = Array.from(nameGrid.querySelectorAll('input')).map((inp,i)=> inp.value.trim() || defaultNames[i]).slice(0,pc);
+    const opts = {
+      playerCount: pc,
+      names,
+      jUnits: Math.max(1, parseInt(jUnitsInp.value,10)||1),
+      kShots: Math.max(1, parseInt(kShotsInp.value,10)||1),
+      qScope: qScopeSel.value
+    };
+    mask.style.display='none';
+    newGame(opts);
+  };
+
+  btnNew.onclick = ()=> newGame();
+
+  /*** Init / New Game ***/
+  const newGame = (opts={}) => {
+    // default names if not provided
+    if (!opts.names){
+      const pc = opts.playerCount ?? 3;
+      opts.names = defaultNames.slice(0, pc);
+    }
+    game = NewState(opts);
+    history.length = 0;
+    btnUndo.disabled = true;
+    // UI
+    renderPlayers();
+    renderBoard();
+    aCountEl.textContent = '0';
+    updateCupUI();
+    updateTurnUI();
+    showToast('新局開始！請第一位玩家翻一張牌');
+  };
+
+  // First launch
+  newGame();
+})();
+</script>
+</body>
+</html>
